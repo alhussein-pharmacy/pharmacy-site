@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>إدارة صيدلية الحسين</title>
+<style>
+body{margin:0;padding:16px;font-family:Tahoma,sans-serif;background:#fbfefd;color:#2a423c;max-width:640px;margin-inline:auto;line-height:1.7}
+input,button,select{font:inherit;padding:10px;border-radius:8px;border:1px solid #cfe3db;box-sizing:border-box}
+input{width:100%;margin-bottom:10px}button{background:#1f9477;color:#fff;border:0;font-weight:700}
+.c{background:#fff;border:1px solid #e1efe9;border-radius:12px;padding:12px;margin-bottom:10px}
+.r{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e1efe9;padding:6px 0}
+</style></head><body>
+<h2>إدارة الطلبات</h2>
+<form id="login"><input id="em" type="email" placeholder="الإيميل" dir="ltr" required><input id="pw" type="password" placeholder="كلمة السر" dir="ltr" required><button>دخول</button></form>
+<p id="msg"></p>
+<div id="panel" hidden>
+<button id="re">تحديث</button> <button id="out">خروج</button>
+<h3>جرد المطلوب (من غير الملغي)</h3><div class="c" id="stock"></div>
+<h3>الطلبات</h3><div id="orders"></div>
+</div>
+<script>
+var U="https://jengkolokilzmugwbnsv.supabase.co",K="sb_publishable_eBFryB-F-ELuRW8viRxsfA_iCHw6qqv",tok=null;
+try{tok=sessionStorage.getItem("tok")}catch(e){}
+var $=i=>document.getElementById(i);
+function el(t,x,c){var e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e}
+function api(path,o){o=o||{};o.headers=Object.assign({apikey:K,"Content-Type":"application/json"},tok?{Authorization:"Bearer "+tok}:{},o.headers);return fetch(U+path,o)}
+function out(m){tok=null;try{sessionStorage.removeItem("tok")}catch(e){}$("panel").hidden=true;$("login").hidden=false;$("msg").textContent=m||""}
+async function load(){
+  try{
+    var all=[],page;
+    do{var r=await api("/rest/v1/orders?select=*&order=id.desc&limit=1000&offset="+all.length);
+      if(r.status==401)return out("سجل دخول تاني");if(!r.ok)throw new Error(r.status);
+      page=await r.json();all=all.concat(page)}while(page.length==1000);
+    $("login").hidden=true;$("panel").hidden=false;$("msg").textContent=all.length?"عدد الطلبات: "+all.length:"مفيش طلبات ظاهرة";
+    var sum={},S=$("stock"),O=$("orders");S.textContent="";O.textContent="";
+    all.forEach(o=>{
+      var items=Array.isArray(o.items)?o.items:[];
+      if(o.status!="ملغي")items.forEach(i=>sum[i.n]=(sum[i.n]||0)+(Number(i.q)||0));
+      var d=el("div",null,"c"),s=el("select"),a=el("a",o.phone);a.href="tel:"+o.phone;
+      ["جديد","اتوصل","ملغي"].forEach(v=>s.add(new Option(v,v)));s.value=o.status;
+      s.onchange=async()=>{var r=await api("/rest/v1/orders?id=eq."+o.id,{method:"PATCH",body:JSON.stringify({status:s.value})});if(r.ok)load();else{s.value=o.status;$("msg").textContent="الحالة ماتحفظتش، حدّثوا الصفحة"}};
+      d.append(el("b",o.name+" "),a,el("div",o.address),el("div",items.map(i=>i.q+" × "+i.n).join("، ")),el("div","الإجمالي: "+o.total+" ج.م"),el("small",new Date(o.created_at).toLocaleString("ar-EG")+" "),s);
+      O.appendChild(d)});
+    Object.keys(sum).sort((a,b)=>sum[b]-sum[a]).forEach(n=>{var r=el("div",null,"r");r.append(el("span",n),el("b",sum[n]));S.appendChild(r)});
+  }catch(e){$("msg").textContent="حصلت مشكلة في الاتصال ("+e.message+")"}
+}
+$("login").onsubmit=async e=>{e.preventDefault();tok=null;$("msg").textContent="لحظة...";
+  try{var r=await api("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email:$("em").value,password:$("pw").value})});
+    if(!r.ok){$("msg").textContent="الإيميل أو كلمة السر غلط";return}
+    tok=(await r.json()).access_token;try{sessionStorage.setItem("tok",tok)}catch(x){}$("pw").value="";load()
+  }catch(x){$("msg").textContent="مفيش اتصال"}};
+$("re").onclick=load;$("out").onclick=()=>out();
+if(tok)load();
+</script></body></html>
